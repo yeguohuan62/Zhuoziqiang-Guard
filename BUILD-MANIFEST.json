@@ -1,0 +1,14 @@
+[
+  {"path": ".gitignore", "bytes": 52, "sha256": "5b876bb14a4b2219e0a246d0de8b109d56d8d03ce25a95a0ab1ab7f063a5c9b3"},
+  {"path": "README.md", "bytes": 2117, "sha256": "c0881a5b4773639fe1b036ed6b93ba039cc76a7efb3f2f3c9348be35c2581f0e"},
+  {"path": "docs/SECURITY-BOUNDARIES.md", "bytes": 1517, "sha256": "e9c05af82a2ca53fd27701068a7bea9cc91dd6467d2f76bb37849fcb78cd4293"},
+  {"path": "src/ZhuoziqiangGuard/App.xaml", "bytes": 321, "sha256": "d8619271de289654a3542dbddc05ccbb910f0b6df99c367443c822b75d2a6a38"},
+  {"path": "src/ZhuoziqiangGuard/App.xaml.cs", "bytes": 93, "sha256": "c97c3a65cc074f4e86b5f2e4d0533a9875e70bb4e5ccbcc14d4c9b3a0b668768"},
+  {"path": "src/ZhuoziqiangGuard/MainWindow.xaml", "bytes": 2616, "sha256": "0c1947a07534b2a83e2b1d197a6a2fc5d3e587c5c73e517cd957104380f6cc76"},
+  {"path": "src/ZhuoziqiangGuard/MainWindow.xaml.cs", "bytes": 4214, "sha256": "2bbd731f2f5822ccc51f1979f35743169ab9b68ed427033d38a89d1615c63eac"},
+  {"path": "src/ZhuoziqiangGuard/Models/ScanFinding.cs", "bytes": 188, "sha256": "d10d7252f8446b3b6b936030e4cabb48793209d39ef5f5060c7056a4c2f6284e"},
+  {"path": "src/ZhuoziqiangGuard/Services/ReadOnlyScanner.cs", "bytes": 11487, "sha256": "ba7d66b20bdddae1a975d6c31dd9adc86b8a4cc72ec5998a1d71b76bebafabb1"},
+  {"path": "src/ZhuoziqiangGuard/Services/TriageRules.cs", "bytes": 3611, "sha256": "edb83758da1100a54af6681c440c0886144f672ad5ba26d44b323806c86f099b"},
+  {"path": "src/ZhuoziqiangGuard/ZhuoziqiangGuard.csproj", "bytes": 437, "sha256": "cda69308bd418b9115e4893031e5a2efdc8743cf77bc596c5419a6559adc5a0f"},
+  {"path": "src/ZhuoziqiangGuard/app.manifest", "bytes": 421, "sha256": "04c3f7f56dbc7917cbcf9e7f4afd9c8af8b67735dd75e125cbd36487cd77ed12"}
+]
