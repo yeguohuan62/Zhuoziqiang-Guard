@@ -29,9 +29,9 @@
 在 Windows 11 + .NET 10 SDK 环境：
 ```powershell
 dotnet restore
-dotnet build .\src\ZhuoziqiangGuard\ZhuoziqiangGuard.csproj -c Release
-dotnet run --project .\src\ZhuoziqiangGuard\ZhuoziqiangGuard.csproj
+dotnet build .\\src\\ZhuoziqiangGuard\\ZhuoziqiangGuard.csproj -c Release
+dotnet run --project .\\src\\ZhuoziqiangGuard\\ZhuoziqiangGuard.csproj
 ```
 
 ## 安全说明
-本程序是只读盘点原型，不是杀毒软件，也不能证明系统无恶意软件。采集结果受当前用户权限限制。运行前请在隔离测试虚拟机中检查源码。不要将未经审计的构建产物用于生产环境.
+本程序是只读盘点原型，不是杀毒软件，也不能证明系统无恶意软件。采集结果受当前用户权限限制。运行前请在隔离测试虚拟机中检查源码。不要将未经审计的构建产物用于生产环境。
