@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using Microsoft.Win32;
 using ZhuoziqiangGuard.Models;
 
@@ -61,21 +60,7 @@ public sealed class ReadOnlyScanner
 
             using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var hash = Convert.ToHexString(SHA256.HashData(stream));
-            string signature;
-            try
-            {
-                using var cert = X509CertificateLoader.LoadCertificateFromFile(path);
-                signature = $"签名证书：{cert.GetNameInfo(X509NameType.SimpleName, false)}";
-            }
-            catch (CryptographicException)
-            {
-                signature = "未检测到可读取的 Authenticode 签名（不代表恶意）。";
-            }
-            catch (IOException)
-            {
-                signature = "签名状态无法读取。";
-            }
-
+            var signature = AuthenticodeVerifier.GetStatus(path);
             return $"SHA-256：{hash}\n{signature}";
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or
