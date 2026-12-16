@@ -19,8 +19,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Restore
+      - name: Restore application
         run: dotnet restore .\src\ZhuoziqiangGuard\ZhuoziqiangGuard.csproj
+
+      - name: Restore tests
+        run: dotnet restore .\tests\ZhuoziqiangGuard.Tests\ZhuoziqiangGuard.Tests.csproj
+
+      - name: Run rule tests
+        run: dotnet test .\tests\ZhuoziqiangGuard.Tests\ZhuoziqiangGuard.Tests.csproj -c Release --no-restore
 
       - name: Build Release
         run: dotnet build .\src\ZhuoziqiangGuard\ZhuoziqiangGuard.csproj -c Release --no-restore
