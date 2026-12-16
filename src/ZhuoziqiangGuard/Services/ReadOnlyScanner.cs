@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -7,11 +8,7 @@ using ZhuoziqiangGuard.Models;
 
 namespace ZhuoziqiangGuard.Services;
 
-/// <summary>
-/// Read-only inventory collector. It deliberately performs no remediation.
-/// It never starts a process other than fixed Windows inventory utilities
-/// (schtasks.exe and sc.exe) with fixed arguments.
-/// </summary>
+// Read-only inventory collector. No remediation or automatic privilege escalation.
 public sealed class ReadOnlyScanner
 {
     public Task<IReadOnlyList<ScanFinding>> ScanAsync(CancellationToken token = default) =>
@@ -41,18 +38,13 @@ public sealed class ReadOnlyScanner
 
                 if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
                 {
-                    if (seenPaths.Add(path))
-                        evidence = GetFileEvidence(path);
-                    else
-                        evidence = "该映像路径已在本次扫描中计算过文件证据。";
+                    evidence = seenPaths.Add(path)
+                        ? GetFileEvidence(path)
+                        : "该映像路径已在本次扫描中计算过文件证据。";
                 }
 
-                output.Add(new ScanFinding(
-                    "进程",
-                    $"{name} (PID {pid})",
-                    $"路径：{path}\n{evidence}",
-                    "信息",
-                    pid));
+                output.Add(new ScanFinding("进程", $"{name} (PID {pid})",
+                    $"路径：{path}\n{evidence}", "信息", pid));
             }
         }
     }
@@ -72,9 +64,8 @@ public sealed class ReadOnlyScanner
             string signature;
             try
             {
-                var cert = X509Certificate.CreateFromSignedFile(path);
-                using var cert2 = new X509Certificate2(cert);
-                signature = $"签名证书：{cert2.GetNameInfo(X509NameType.SimpleName, false)}";
+                using var cert = X509CertificateLoader.LoadCertificateFromFile(path);
+                signature = $"签名证书：{cert.GetNameInfo(X509NameType.SimpleName, false)}";
             }
             catch (CryptographicException)
             {
@@ -101,11 +92,8 @@ public sealed class ReadOnlyScanner
             foreach (var c in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections())
             {
                 token.ThrowIfCancellationRequested();
-                output.Add(new ScanFinding(
-                    "TCP 连接",
-                    $"{c.LocalEndPoint} → {c.RemoteEndPoint}",
-                    $"状态：{c.State}；仅记录连接事实，不据此判定恶意。",
-                    "信息"));
+                output.Add(new ScanFinding("TCP 连接", $"{c.LocalEndPoint} → {c.RemoteEndPoint}",
+                    $"状态：{c.State}；仅记录连接事实，不据此判定恶意。", "信息"));
             }
         }
         catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
@@ -138,11 +126,7 @@ public sealed class ReadOnlyScanner
                 {
                     token.ThrowIfCancellationRequested();
                     var value = key.GetValue(valueName)?.ToString() ?? "(空值)";
-                    output.Add(new ScanFinding(
-                        "启动项",
-                        $"{hive}\\{subKey}\\{valueName}",
-                        value,
-                        "待审查"));
+                    output.Add(new ScanFinding("启动项", $"{hive}\\{subKey}\\{valueName}", value, "待审查"));
                 }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or
@@ -170,18 +154,14 @@ public sealed class ReadOnlyScanner
         void FlushService()
         {
             if (serviceName is null) return;
-            output.Add(new ScanFinding(
-                "服务",
-                serviceName,
-                $"{state}；{servicePid}。仅采集服务状态与进程 ID，不修改服务配置。",
-                "信息"));
+            output.Add(new ScanFinding("服务", serviceName,
+                $"{state}；{servicePid}。仅采集服务状态与进程 ID，不修改服务配置。", "信息"));
         }
 
         foreach (var line in result.StandardOutput.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
         {
             token.ThrowIfCancellationRequested();
             var trimmed = line.Trim();
-
             if (trimmed.StartsWith("SERVICE_NAME:", StringComparison.OrdinalIgnoreCase))
             {
                 FlushService();
@@ -190,15 +170,10 @@ public sealed class ReadOnlyScanner
                 servicePid = "PID 未知";
             }
             else if (serviceName is not null && trimmed.StartsWith("STATE", StringComparison.OrdinalIgnoreCase))
-            {
                 state = trimmed;
-            }
             else if (serviceName is not null && trimmed.StartsWith("PID", StringComparison.OrdinalIgnoreCase))
-            {
                 servicePid = trimmed;
-            }
         }
-
         FlushService();
     }
 
@@ -215,8 +190,6 @@ public sealed class ReadOnlyScanner
         foreach (var line in result.StandardOutput.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
         {
             token.ThrowIfCancellationRequested();
-            // CSV output is retained as raw task evidence to avoid lossy parsing
-            // of localized task names and quoted commas in command paths.
             output.Add(new ScanFinding("计划任务", "计划任务记录", line.Trim(), "待审查"));
         }
     }
