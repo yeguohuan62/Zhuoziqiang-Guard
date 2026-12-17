@@ -13,6 +13,7 @@ public partial class MainWindow : Window
 {
     private readonly ReadOnlyScanner _scanner = new();
     private readonly TriageRules _triageRules = new();
+    private readonly DefenderScanService _defenderScanner = new();
     private readonly ObservableCollection<ScanFinding> _findings = new();
     private CancellationTokenSource? _scanCts;
 
@@ -64,6 +65,84 @@ public partial class MainWindow : Window
             ScanProgress.IsIndeterminate = false;
             ScanProgress.Visibility = Visibility.Collapsed;
         }
+    }
+
+
+    private async void DefenderQuickScanButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunDefenderScanAsync(targetPath: null);
+    }
+
+    private async void DefenderFileScanButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择要使用 Microsoft Defender 扫描的文件",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await RunDefenderScanAsync(dialog.FileName);
+    }
+
+    private async Task RunDefenderScanAsync(string? targetPath)
+    {
+        SetScanControlsEnabled(false);
+        StatusText.Text = targetPath is null
+            ? "正在调用 Microsoft Defender 执行快速扫描…扫描可能需要一些时间。"
+            : $"正在调用 Microsoft Defender 扫描：{Path.GetFileName(targetPath)}…";
+        ScanProgress.Visibility = Visibility.Visible;
+        ScanProgress.IsIndeterminate = true;
+
+        try
+        {
+            var result = targetPath is null
+                ? await _defenderScanner.RunQuickScanAsync()
+                : await _defenderScanner.RunCustomScanAsync(targetPath);
+
+            foreach (var item in result.Findings) _findings.Add(item);
+            ExportButton.IsEnabled = _findings.Count > 0;
+            StatusText.Text = result.Summary;
+
+            if (!result.Success)
+            {
+                MessageBox.Show(result.Summary, "Microsoft Defender 扫描",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            else if (result.Findings.Any(x => x.Category == "Defender 威胁检测"))
+            {
+                MessageBox.Show(
+                    "Defender 返回了威胁检测记录。请检查结果中的处理状态，并打开 Windows 安全中心的“保护历史记录”确认是否已隔离或清除。卓子强卫士不会自行删除系统文件。",
+                    "发现威胁记录", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            else
+            {
+                MessageBox.Show(
+                    "Microsoft Defender 已完成扫描，但没有读取到本次扫描后新增的威胁记录。这不代表设备绝对安全。",
+                    "扫描完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Defender 扫描已取消。";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Defender 扫描失败：{ex.Message}";
+        }
+        finally
+        {
+            ScanProgress.IsIndeterminate = false;
+            ScanProgress.Visibility = Visibility.Collapsed;
+            SetScanControlsEnabled(true);
+        }
+    }
+
+    private void SetScanControlsEnabled(bool enabled)
+    {
+        ScanButton.IsEnabled = enabled;
+        DefenderQuickScanButton.IsEnabled = enabled;
+        DefenderFileScanButton.IsEnabled = enabled;
     }
 
     private void ExportButton_Click(object sender, RoutedEventArgs e)
