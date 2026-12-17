@@ -14,14 +14,18 @@
   <DockPanel Grid.Row="0" Margin="0,0,0,18">
    <StackPanel>
     <TextBlock Text="卓子强卫士" FontSize="28" FontWeight="Bold" Foreground="#14213D"/>
-    <TextBlock Text="Windows 本机安全检查 · 只读原型" Foreground="#64748B" Margin="0,4,0,0"/>
+    <TextBlock Text="Windows 安全检查 · Microsoft Defender 病毒扫描" Foreground="#64748B" Margin="0,4,0,0"/>
    </StackPanel>
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
     <Button x:Name="ExportButton" Content="导出报告" Width="110" Height="42"
             Margin="0,0,10,0" Click="ExportButton_Click" IsEnabled="False"/>
-    <Button x:Name="ScanButton" Content="开始检查" Width="130" Height="42"
-            Click="ScanButton_Click" Background="#2563EB" Foreground="White"
-            BorderThickness="0" FontWeight="SemiBold"/>
+    <Button x:Name="ScanButton" Content="系统检查" Width="105" Height="42"
+            Margin="0,0,8,0" Click="ScanButton_Click"/>
+    <Button x:Name="DefenderQuickScanButton" Content="Defender 快速扫描" Width="150" Height="42"
+            Margin="0,0,8,0" Click="DefenderQuickScanButton_Click"
+            Background="#2563EB" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+    <Button x:Name="DefenderFileScanButton" Content="扫描指定文件" Width="120" Height="42"
+            Click="DefenderFileScanButton_Click"/>
    </StackPanel>
   </DockPanel>
   <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="14" Margin="0,0,0,14">
@@ -43,6 +47,6 @@
    </DataGrid>
   </Border>
   <TextBlock Grid.Row="3" Margin="2,12,0,0" Foreground="#64748B" FontSize="11"
-             Text="注意：此原型不是杀毒软件。未知、未签名或网络连接本身不等于恶意；扫描结果需人工复核。"/>
+             Text="系统检查仅提供线索；病毒扫描由 Microsoft Defender 引擎执行，隔离/清除遵循 Defender 的保护策略。检测结果仍需查看 Windows 安全中心保护历史。"/>
  </Grid>
 </Window>
