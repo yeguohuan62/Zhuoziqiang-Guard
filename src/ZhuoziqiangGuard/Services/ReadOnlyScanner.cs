@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Win32;
 using ZhuoziqiangGuard.Models;
 
@@ -15,7 +16,7 @@ public sealed class ReadOnlyScanner
         {
             var findings = new List<ScanFinding>();
             CollectProcesses(findings, token);
-            CollectTcpConnections(findings, token);
+            await CollectTcpConnectionsAsync(findings, token);
             CollectRunKeys(findings, token);
             await CollectServicesAsync(findings, token);
             await CollectScheduledTasksAsync(findings, token);
@@ -70,21 +71,83 @@ public sealed class ReadOnlyScanner
         }
     }
 
-    private static void CollectTcpConnections(List<ScanFinding> output, CancellationToken token)
+    private static async Task CollectTcpConnectionsAsync(List<ScanFinding> output, CancellationToken token)
     {
+        // Fixed, non-interactive PowerShell query; no user input is interpolated into the command.
+        const string script = "$ErrorActionPreference='Stop'; Get-NetTCPConnection | Select-Object LocalAddress,LocalPort,RemoteAddress,RemotePort,State,OwningProcess | ConvertTo-Json -Compress";
+        var powershell = await RunFixedWindowsToolAsync(
+            Path.Combine("WindowsPowerShell", "v1.0", "powershell.exe"),
+            new[] { "-NoProfile", "-NonInteractive", "-Command", script }, token);
+
+        if (powershell.ExitCode == 0 && !string.IsNullOrWhiteSpace(powershell.StandardOutput))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(powershell.StandardOutput);
+                var root = document.RootElement;
+                var rows = root.ValueKind == JsonValueKind.Array
+                    ? root.EnumerateArray().ToArray()
+                    : new[] { root };
+
+                foreach (var row in rows)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var localAddress = ReadJsonText(row, "LocalAddress");
+                    var localPort = ReadJsonText(row, "LocalPort");
+                    var remoteAddress = ReadJsonText(row, "RemoteAddress");
+                    var remotePort = ReadJsonText(row, "RemotePort");
+                    var state = ReadJsonText(row, "State");
+                    var pidText = ReadJsonText(row, "OwningProcess");
+                    int? pid = int.TryParse(pidText, out var parsedPid) ? parsedPid : null;
+
+                    output.Add(new ScanFinding(
+                        "TCP 连接",
+                        $"{localAddress}:{localPort} → {remoteAddress}:{remotePort}",
+                        $"状态：{state}；所属进程 PID：{pid?.ToString() ?? "未知"}。连接与进程的关联仅作为调查线索，不据此判定恶意。",
+                        "信息",
+                        pid));
+                }
+                return;
+            }
+            catch (JsonException ex)
+            {
+                output.Add(new ScanFinding("TCP 连接", "连接归属解析失败",
+                    $"PowerShell 返回数据无法解析：{ex.Message}；将回退到不含 PID 的连接清单。", "提示"));
+            }
+        }
+        else
+        {
+            output.Add(new ScanFinding("TCP 连接", "无法读取连接所属进程",
+                string.IsNullOrWhiteSpace(powershell.StandardError)
+                    ? "Get-NetTCPConnection 不可用或未返回数据；将回退到不含 PID 的连接清单。"
+                    : $"{powershell.StandardError.Trim()}；将回退到不含 PID 的连接清单。",
+                "提示"));
+        }
+
         try
         {
-            foreach (var c in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections())
+            foreach (var connection in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections())
             {
                 token.ThrowIfCancellationRequested();
-                output.Add(new ScanFinding("TCP 连接", $"{c.LocalEndPoint} → {c.RemoteEndPoint}",
-                    $"状态：{c.State}；仅记录连接事实，不据此判定恶意。", "信息"));
+                output.Add(new ScanFinding(
+                    "TCP 连接",
+                    $"{connection.LocalEndPoint} → {connection.RemoteEndPoint}",
+                    $"状态：{connection.State}；所属进程 PID：未知（回退采集）。",
+                    "信息"));
             }
         }
         catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
         {
             output.Add(new ScanFinding("TCP 连接", "无法读取连接表", ex.Message, "提示"));
         }
+    }
+
+    private static string ReadJsonText(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value) ||
+            value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return "未知";
+        return value.ValueKind == JsonValueKind.String ? value.GetString() ?? "未知" : value.ToString();
     }
 
     private static void CollectRunKeys(List<ScanFinding> output, CancellationToken token)
