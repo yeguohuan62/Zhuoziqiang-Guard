@@ -31,7 +31,7 @@ public sealed class TriageRulesTests
 
         var result = _rules.Evaluate(input);
 
-        var finding = Assert.Single(result.Where(x => x.Category == "远程管理工具"));
+        var finding = Assert.Single(result, x => x.Category == "远程管理工具");
         Assert.Equal("需确认", finding.Severity);
         Assert.Contains("可能是合法软件", finding.Details);
     }
