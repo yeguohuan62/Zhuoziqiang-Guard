@@ -171,7 +171,7 @@ public partial class MainWindow : Window
             ReportVersion = "1.0",
             GeneratedAtUtc = DateTime.UtcNow,
             ScanMode = "Read-only inventory and conservative triage",
-            Disclaimer = "Findings are review prompts, not a malware verdict. No remediation was performed.",
+            Disclaimer = "System inventory findings are review prompts. Microsoft Defender scan findings and remediation status are reported from Defender; no independent deletion or remediation is performed by this application.",
             Findings = _findings.Select(x => new
             {
                 x.Category,
