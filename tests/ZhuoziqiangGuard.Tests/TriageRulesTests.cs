@@ -60,3 +60,46 @@ public sealed class TriageRulesTests
         Assert.Empty(_rules.Evaluate(input));
     }
 }
+
+
+public sealed class DefenderThreatStatusMapperTests
+{
+    [Theory]
+    [InlineData("1", "需要处理")]
+    [InlineData("102", "需要处理")]
+    [InlineData("103", "需要处理")]
+    [InlineData("105", "需要处理")]
+    [InlineData("107", "需要处理")]
+    public void ActiveOrFailedThreatStatusesRequireAction(string status, string expectedSeverity)
+    {
+        var result = DefenderThreatStatusMapper.Assess(status, "False");
+        Assert.Equal(expectedSeverity, result.Severity);
+    }
+
+    [Theory]
+    [InlineData("2", "已处理待复核")]
+    [InlineData("3", "已隔离待复核")]
+    [InlineData("4", "已处理待复核")]
+    [InlineData("6", "已阻止待复核")]
+    public void RemediatedOrBlockedStatusesAreNotReportedAsUnconditionallySafe(string status, string expectedSeverity)
+    {
+        var result = DefenderThreatStatusMapper.Assess(status, "True");
+        Assert.Equal(expectedSeverity, result.Severity);
+        Assert.Contains("核对", result.Guidance);
+    }
+
+    [Fact]
+    public void AllowedThreatIsFlaggedForReview()
+    {
+        var result = DefenderThreatStatusMapper.Assess("5", "True");
+        Assert.Equal("高优先级复核", result.Severity);
+        Assert.Contains("不代表文件安全", result.Guidance);
+    }
+
+    [Fact]
+    public void UnknownThreatStatusNeverBecomesSafe()
+    {
+        var result = DefenderThreatStatusMapper.Assess("999", "False");
+        Assert.Equal("需要人工复核", result.Severity);
+    }
+}
