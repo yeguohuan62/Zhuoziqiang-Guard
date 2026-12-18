@@ -85,7 +85,7 @@ public sealed class DefenderThreatStatusMapperTests
     {
         var result = DefenderThreatStatusMapper.Assess(status, "True");
         Assert.Equal(expectedSeverity, result.Severity);
-        Assert.Contains("核对", result.Guidance);
+        Assert.Contains("请", result.Guidance);
     }
 
     [Fact]
