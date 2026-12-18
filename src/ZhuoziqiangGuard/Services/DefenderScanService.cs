@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Security.Principal;
 using ZhuoziqiangGuard.Models;
 
 namespace ZhuoziqiangGuard.Services;
@@ -33,6 +34,11 @@ public sealed class DefenderScanService
     {
         if (!OperatingSystem.IsWindows())
             return new DefenderScanResult(false, "Microsoft Defender 扫描仅支持 Windows。", Array.Empty<ScanFinding>());
+
+        if (!IsRunningElevated())
+            return new DefenderScanResult(false,
+                "Microsoft Defender 命令行扫描需要管理员权限。请退出卓子强卫士，右键程序选择“以管理员身份运行”，再重新扫描。当前没有执行扫描，也没有对文件作任何处理。",
+                Array.Empty<ScanFinding>());
 
         var scannerPath = FindMpCmdRun();
         if (scannerPath is null)
@@ -74,10 +80,24 @@ public sealed class DefenderScanService
 
             if (process.ExitCode != 0)
             {
-                var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
+                var detections = await ReadRecentThreatDetectionsAsync(startedUtc, token);
+                var detail = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
+                if (process.ExitCode == 2)
+                {
+                    var items = detections.ToList();
+                    items.Add(new ScanFinding(
+                        "Defender 扫描状态",
+                        targetPath is null ? "快速扫描需要处理" : Path.GetFileName(targetPath),
+                        "Microsoft 文档定义退出代码 2 可能表示检测到恶意软件但未完成修复、需要用户操作，或扫描发生错误。请检查下方威胁记录和 Windows 安全中心保护历史。引擎输出：" + TrimOutput(detail),
+                        "需要处理"));
+                    return new DefenderScanResult(false,
+                        "Defender 扫描返回需要处理/扫描错误状态（退出代码 2）；不能将本次结果显示为安全。",
+                        items);
+                }
+
                 return new DefenderScanResult(false,
-                    $"Microsoft Defender 扫描未成功完成（退出代码 {process.ExitCode}）。{TrimOutput(detail)}",
-                    Array.Empty<ScanFinding>());
+                    "Microsoft Defender 扫描未成功完成（退出代码 " + process.ExitCode + "）。" + TrimOutput(detail),
+                    detections);
             }
 
             var findings = await ReadRecentThreatDetectionsAsync(startedUtc, token);
@@ -106,6 +126,20 @@ public sealed class DefenderScanService
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
             return new DefenderScanResult(false, $"无法执行 Microsoft Defender 扫描：{ex.Message}", Array.Empty<ScanFinding>());
+        }
+    }
+
+
+    private static bool IsRunningElevated()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return false;
         }
     }
 
