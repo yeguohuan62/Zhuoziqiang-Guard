@@ -18,7 +18,7 @@ public sealed record DefenderScanResult(
 /// </summary>
 public sealed class DefenderScanService
 {
-    private static readonly TimeSpan ScanTimeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ScanTimeout = TimeSpan.FromHours(6);
 
     public async Task<DefenderScanResult> RunQuickScanAsync(CancellationToken token = default) =>
         await RunScanAsync(null, token);
@@ -119,9 +119,14 @@ public sealed class DefenderScanService
         }
         catch (OperationCanceledException)
         {
+            if (token.IsCancellationRequested)
+            {
+                await TryCancelDefenderScanAsync(scannerPath);
+                throw;
+            }
+
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
-            if (token.IsCancellationRequested) throw;
-            return new DefenderScanResult(false, "Microsoft Defender 扫描超过 30 分钟，已请求停止。", Array.Empty<ScanFinding>());
+            return new DefenderScanResult(false, "Microsoft Defender 扫描超过 6 小时；已请求停止扫描。", Array.Empty<ScanFinding>());
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
@@ -129,6 +134,37 @@ public sealed class DefenderScanService
         }
     }
 
+
+
+    private static async Task TryCancelDefenderScanAsync(string scannerPath)
+    {
+        try
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = scannerPath,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("-Scan");
+            start.ArgumentList.Add("-Cancel");
+            using var cancelProcess = Process.Start(start);
+            if (cancelProcess is null) return;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            try
+            {
+                await cancelProcess.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (!cancelProcess.HasExited) cancelProcess.Kill(entireProcessTree: true); } catch { }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            // Cancellation is best-effort; never hide the original cancellation result.
+        }
+    }
 
     private static bool IsRunningElevated()
     {
