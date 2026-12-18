@@ -173,7 +173,8 @@ public sealed class DefenderScanService
         var powershellPath = Path.Combine(systemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         if (!File.Exists(powershellPath)) return Array.Empty<ScanFinding>();
 
-        const string script = "$ErrorActionPreference='Stop'; $since=[DateTimeOffset]::Parse($env:ZQG_SCAN_START_UTC).LocalDateTime; Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -ge $since } | Select-Object ThreatID,ThreatStatusID,ActionSuccess,InitialDetectionTime,Resources | ConvertTo-Json -Compress -Depth 4";
+        // Include new detections, status changes during this scan, and any still-active/failed remediation.
+        const string script = "$ErrorActionPreference='Stop'; $since=[DateTimeOffset]::Parse($env:ZQG_SCAN_START_UTC).LocalDateTime; Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -ge $since -or $_.LastThreatStatusChangeTime -ge $since -or $_.ThreatStatusID -in @(1,102,103,105,107) } | Select-Object ThreatID,ThreatStatusID,ThreatStatusErrorCode,ActionSuccess,InitialDetectionTime,LastThreatStatusChangeTime,RemediationTime,CleaningActionID,AdditionalActionsBitMask,Resources | ConvertTo-Json -Compress -Depth 4";
         var start = new ProcessStartInfo
         {
             FileName = powershellPath,
@@ -212,17 +213,20 @@ public sealed class DefenderScanService
                 token.ThrowIfCancellationRequested();
                 var threatId = GetText(entry, "ThreatID");
                 var statusId = GetText(entry, "ThreatStatusID");
+                var statusError = GetText(entry, "ThreatStatusErrorCode");
                 var actionSuccess = GetText(entry, "ActionSuccess");
                 var detectedAt = GetText(entry, "InitialDetectionTime");
+                var changedAt = GetText(entry, "LastThreatStatusChangeTime");
+                var remediationAt = GetText(entry, "RemediationTime");
+                var additionalActions = GetText(entry, "AdditionalActionsBitMask");
+                var cleaningAction = GetText(entry, "CleaningActionID");
                 var resources = GetText(entry, "Resources");
-                var actionText = actionSuccess.Equals("True", StringComparison.OrdinalIgnoreCase)
-                    ? "Defender 报告处理动作成功；请在保护历史中确认最终状态。"
-                    : "Defender 未报告处理动作成功；请打开 Windows 安全中心检查并完成隔离/清除。";
+                var assessment = DefenderThreatStatusMapper.Assess(statusId, actionSuccess);
                 findings.Add(new ScanFinding(
                     "Defender 威胁检测",
-                    $"Threat ID: {threatId}",
-                    $"威胁状态代码：{statusId}；检测时间：{detectedAt}；资源：{resources}。{actionText}",
-                    actionSuccess.Equals("True", StringComparison.OrdinalIgnoreCase) ? "已处理待确认" : "需要处理"));
+                    $"Threat ID: {threatId} — {assessment.Label}",
+                    $"状态：{assessment.Label}（代码 {statusId}）；状态错误码：{statusError}；检测时间：{detectedAt}；状态变更：{changedAt}；处置时间：{remediationAt}；清理动作：{cleaningAction}；额外操作位掩码：{additionalActions}；资源：{resources}。{assessment.Guidance}",
+                    assessment.Severity));
             }
             return findings;
         }
